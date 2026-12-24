@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#000000">
+<title>Для тебя</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#000}
+body{font-family:Arial,sans-serif;color:#f6d8e8}
+#rose{position:fixed;inset:0;width:100%;height:100%;display:block}
+.code{
+ position:fixed;z-index:2;left:5.2%;right:5.2%;bottom:-1px;height:20.5vh;min-height:132px;max-height:205px;
+ background:linear-gradient(180deg,rgba(17,18,24,.98),rgba(10,11,16,.99));
+ border:1px solid #252630;border-bottom:0;border-radius:20px 20px 0 0;
+ box-shadow:0 -10px 40px rgba(0,0,0,.42),0 0 30px rgba(255,35,135,.04);
+ overflow:hidden;color:#aab0c0;font:clamp(9px,1.8vw,15px)/1.8 ui-monospace,SFMono-Regular,Consolas,monospace
+}
+.bar{height:48px;display:flex;align-items:center;gap:9px;padding:0 20px;border-bottom:1px solid #242630;color:#aeb3c0}
+.dot{width:11px;height:11px;border-radius:50%;display:inline-block}.red{background:#ff5262}.yellow{background:#ffbd45}.green{background:#32c85a}
+.filename{margin-left:10px;font-size:clamp(12px,2vw,17px);letter-spacing:.02em}
+.codebody{padding:9px 18px;white-space:pre;opacity:.95}
+.ln{display:inline-block;width:28px;color:#626979}
+.kw{color:#d77cae}.fn{color:#80b8e8}.num{color:#e5ad80}.str{color:#a7c98a}
+@media(max-width:600px){.code{left:5%;right:5%;height:19vh}.bar{height:39px;padding:0 15px}.codebody{padding:6px 12px}.filename{font-size:13px}}
+</style></head>
+<body>
+<canvas id="rose"></canvas>
+<script>
+(()=>{
+const canvas=document.getElementById('rose'),ctx=canvas.getContext('2d');
+let W,H,DPR,items=[],start=performance.now();
+const WORD='для тебя  ',TAU=Math.PI*2;
+const rand=(a,b)=>a+Math.random()*(b-a);
+function addPetal(layer,index,count){
+ const angle=index/count*TAU+layer*.37;
+ const length=[.43,.37,.31,.25,.19][layer];
+ const width=[.30,.29,.26,.23,.20][layer];
+ const n=360;
+ for(let j=0;j<n;j++){
+  const u=rand(.07,1),v=rand(-1,1);
+  const spread=width*Math.pow(Math.sin(Math.PI*u),.72)*v;
+  const r=.045+length*u;
+  const a=angle+spread*1.35;
+  const x=Math.cos(a)*r, y=Math.sin(a)*r*.77;
+  const z=.16*Math.sin(Math.PI*u)+.13*Math.cos(spread*1.5)+(.035*layer);
+  // gently curl the outer edge upward
+  const zz=z+.13*Math.pow(u,2)*Math.abs(v);
+  items.push({x,y,z:zz,phase:rand(0,TAU),scale:rand(.78,1.16),alpha:rand(.58,1),layer});
+ }
+}
+function build(){
+ items=[];
+ // Dense, overlapping petals form a rounded rose head with a dark spiral-like core.
+ const counts=[10,9,8,7,6];
+ counts.forEach((c,l)=>{for(let i=0;i<c;i++)addPetal(l,i,c)});
+ // extra inner spiral folds
+ for(let i=0;i<520;i++){
+  const a=i*.19,r=.025+(i/520)*.19;
+  items.push({x:Math.cos(a)*r,y:Math.sin(a)*r*.8,z:.30+(i/520)*.07,phase:rand(0,TAU),scale:rand(.8,1.1),alpha:rand(.6,1),layer:5});
+ }
+}
+function resize(){
+ DPR=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;
+ canvas.width=W*DPR;canvas.height=H*DPR;ctx.setTransform(DPR,0,0,DPR,0,0);build();
+}
+function frame(now){
+ const t=(now-start)/1000;ctx.clearRect(0,0,W,H);
+ const scale=Math.min(W*.93,H*.72,760);
+ const cx=W*.5,cy=H*.415;
+ // faint rose aura
+ const g=ctx.createRadialGradient(cx,cy,5,cx,cy,scale*.65);
+ g.addColorStop(0,'rgba(255,0,105,.13)');g.addColorStop(.55,'rgba(170,0,75,.055)');g.addColorStop(1,'rgba(0,0,0,0)');
+ ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+ const yaw=t*.43, pitch=-.16+Math.sin(t*.38)*.035;
+ const ca=Math.cos(yaw),sa=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
+ const projected=[];
+ for(const p of items){
+  // slow 3D turn, plus subtle breathing motion
+  let x=p.x*ca-p.y*sa, y=p.x*sa+p.y*ca, z=p.z;
+  const yy=y*cp-z*sp, zz=y*sp+z*cp;
+  const perspective=1/(1.55-zz*.42);
+  projected.push({p,x:cx+x*scale*perspective,y:cy+yy*scale*.92*perspective,z:zz,depth:perspective});
+ }
+ projected.sort((a,b)=>a.z-b.z);
+ for(const q of projected){
+  const p=q.p;
+  const shimmer=.76+.24*Math.sin(t*2.2+p.phase);
+  const size=(7.1*scale/560)*p.scale*q.depth;
+  const brightness=Math.max(.35,Math.min(1,(q.z+.35)*1.25));
+  const hue=randColor(p.layer,brightness);
+  ctx.save();ctx.globalAlpha=p.alpha*shimmer;
+  ctx.font=`600 ${Math.max(5,size)}px ui-monospace,Consolas,monospace`;
+  ctx.textAlign='center';ctx.textBaseline='middle';
+  ctx.shadowColor=hue;ctx.shadowBlur=9*scale/560;
+  ctx.fillStyle=hue;ctx.fillText(WORD,q.x,q.y);
+  ctx.restore();
+ }
+ // sparse glowing motes around the rose
+ for(let i=0;i<42;i++){
+  const a=i*2.399+t*.12,r=scale*(.35+(i%7)*.035);
+  const x=cx+Math.cos(a)*r,y=cy+Math.sin(a)*r*.53;
+  ctx.fillStyle=`rgba(255,105,177,${.08+.12*(.5+.5*Math.sin(t*2+i))})`;
+  ctx.beginPath();ctx.arc(x,y,1.1,0,TAU);ctx.fill();
+ }
+ requestAnimationFrame(frame);
+}
+function randColor(layer,b){
+ const palette=['#ff168b','#ed2388','#ff5eae','#ff9acb','#d90d72','#f7c4df'];
+ let c=palette[Math.floor(Math.random()*palette.length)];
+ return c;
+}
+addEventListener('resize',resize);resize();requestAnimationFrame(frame);
+})();
+</script></body></html>
